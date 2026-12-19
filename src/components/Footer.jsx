@@ -15,9 +15,15 @@ export default function Footer() {
           <Link to="/dashboard">My posts</Link>
         </div>
       </div>
-      <div className="container footer-bottom">
-        <span>&copy; {new Date().getFullYear()} Foundry. Posts are securely stored in our database.</span>
-      </div>  
+     
+<div className="container footer-bottom">
+  <span>
+    &copy; {new Date().getFullYear()} Foundary. All Rights Reserved.
+    Original design, branding and content are protected by applicable
+    intellectual property laws.
+  </span>
+</div>
+ 
 
       <style>{`
         .site-footer {
