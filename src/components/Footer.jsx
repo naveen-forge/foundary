@@ -16,7 +16,7 @@ export default function Footer() {
         </div>
       </div>
       <div className="container footer-bottom">
-        <span>&copy; {new Date().getFullYear()} Foundry. A demo project &mdash; posts are stored only in your browser.</span>
+        <span>&copy; {new Date().getFullYear()} Foundry. Posts are securely stored in our database.</span>
       </div>  
 
       <style>{`
