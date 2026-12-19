@@ -1,183 +1,279 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { readList, writeList, makeId } from '../utils/storage';
-import { STATUS } from '../data/categories';
+
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+} from "react";
+
+import api from "../utils/api";
+import { STATUS } from "../data/categories";
 
 const ItemsContext = createContext(null);
 
-const SEED_ITEMS = [
-  {
-    id: 'seed_1',
-    type: STATUS.LOST,
-    title: 'Grey tabby cat, blue collar',
-    category: 'Pets',
-    description:
-      'Our cat Biscuit slipped out through the balcony door. Very friendly, answers to his name, wearing a blue collar with a bell.',
-    location: 'Maple Street Park',
-    date: daysAgo(2),
-    image: '',
-    status: 'open',
-    ownerId: 'seed_owner',
-    ownerName: 'Priya S.',
-    contactEmail: 'priya.demo@example.com',
-    contactPhone: '',
-    createdAt: daysAgo(2),
-  },
-  {
-    id: 'seed_2',
-    type: STATUS.FOUND,
-    title: 'Set of keys with a red keychain',
-    category: 'Keys',
-    description:
-      'Found a set of four keys with a red rubber keychain shaped like a star, near the library entrance steps.',
-    location: 'Central Library',
-    date: daysAgo(1),
-    image: '',
-    status: 'open',
-    ownerId: 'seed_owner2',
-    ownerName: 'Tom H.',
-    contactEmail: 'tom.demo@example.com',
-    contactPhone: '',
-    createdAt: daysAgo(1),
-  },
-  {
-    id: 'seed_3',
-    type: STATUS.LOST,
-    title: 'Black leather wallet',
-    category: 'Bags & Wallets',
-    description:
-      'Lost my wallet somewhere between the bus stop on 5th Ave and the coffee shop. Has my ID and a couple of cards inside.',
-    location: '5th Avenue Bus Stop',
-    date: daysAgo(4),
-    image: '',
-    status: 'resolved',
-    ownerId: 'seed_owner3',
-    ownerName: 'Alicia M.',
-    contactEmail: 'alicia.demo@example.com',
-    contactPhone: '',
-    createdAt: daysAgo(4),
-  },
-  {
-    id: 'seed_4',
-    type: STATUS.FOUND,
-    title: 'Blue hardshell suitcase',
-    category: 'Other',
-    description:
-      'A blue hardshell suitcase was left in the taxi rank outside Terminal 2. Turned in to the lost property desk.',
-    location: 'Airport Terminal 2',
-    date: daysAgo(6),
-    image: '',
-    status: 'open',
-    ownerId: 'seed_owner4',
-    ownerName: 'Marcus D.',
-    contactEmail: 'marcus.demo@example.com',
-    contactPhone: '',
-    createdAt: daysAgo(6),
-  },
-];
+// Normalize backend item response.
+function normalizeItem(item) {
+  return {
+    ...item,
+    id: String(item.id),
+    ownerId: String(item.ownerId),
+    type: String(item.type).toLowerCase(),
+    status: String(item.status).toLowerCase(),
+    image: item.image || "",
+    contactPhone: item.contactPhone || "",
+  };
+}
 
-function daysAgo(n) {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  return d.toISOString();
+// Prepare request body for Spring Boot.
+function requestBody(data) {
+  return {
+    type: String(data.type).toUpperCase(),
+    title: data.title?.trim(),
+    category: data.category?.trim(),
+    description: data.description?.trim(),
+    location: data.location?.trim(),
+    date: data.date ? String(data.date).slice(0, 10) : "",
+    image: data.image || "",
+  };
+}
+
+// Normalize backend message response.
+function normalizeMessage(message, itemId) {
+  return {
+    ...message,
+    id: String(message.id),
+    itemId: String(message.itemId ?? itemId),
+    fromUserId:
+      message.fromUserId == null
+        ? null
+        : String(message.fromUserId),
+  };
 }
 
 export function ItemsProvider({ children }) {
   const [items, setItems] = useState([]);
   const [messages, setMessages] = useState([]);
+  const [ready, setReady] = useState(false);
 
-  useEffect(() => {
-    let stored = readList('items');
-    if (stored.length === 0) {
-      stored = SEED_ITEMS;
-      writeList('items', stored);
-    }
-    setItems(stored);
-    setMessages(readList('messages'));
+  // LOAD ITEMS
+  const loadItems = useCallback(async () => {
+    const response = await api.get("/api/items", {
+      params: {
+        includeResolved: true,
+        page: 0,
+        size: 100,
+        sort: "newest",
+      },
+    });
+console.log("Backend items:", response.data.content);
+console.log("Items count:", response.data.content?.length);
+    setItems((response.data.content || []).map(normalizeItem));
   }, []);
 
-  function persistItems(next) {
-    setItems(next);
-    writeList('items', next);
-  }
+  // INITIAL LOAD
+  useEffect(() => {
+    let active = true;
 
-  function persistMessages(next) {
-    setMessages(next);
-    writeList('messages', next);
-  }
+    async function initialize() {
+      try {
+        const response = await api.get("/api/items", {
+          params: {
+            includeResolved: true,
+            page: 0,
+            size: 100,
+            sort: "newest",
+          },
+        });
 
-  function addItem(data, owner) {
-    const item = {
-      id: makeId('item'),
-      status: 'open',
-      createdAt: new Date().toISOString(),
-      ownerId: owner.id,
-      ownerName: owner.name,
-      contactEmail: owner.email,
-      contactPhone: owner.phone || '',
-      ...data,
+        if (active) {
+          setItems((response.data.content || []).map(normalizeItem));
+        }
+      } catch (error) {
+        console.error("Unable to load items:", error);
+      } finally {
+        if (active) {
+          setReady(true);
+        }
+      }
+    }
+
+    initialize();
+
+    return () => {
+      active = false;
     };
-    persistItems([item, ...items]);
-    return item;
-  }
+  }, []);
 
-  function updateItem(id, updates) {
-    persistItems(items.map((it) => (it.id === id ? { ...it, ...updates } : it)));
-  }
+  // CREATE ITEM
+  const addItem = useCallback(async (data) => {
+    const response = await api.post("/api/items", requestBody(data));
+    const created = normalizeItem(response.data);
 
-  function deleteItem(id) {
-    persistItems(items.filter((it) => it.id !== id));
-    persistMessages(messages.filter((m) => m.itemId !== id));
-  }
+    setItems((current) => [
+      created,
+      ...current.filter((item) => item.id !== created.id),
+    ]);
 
-  function markResolved(id) {
-    updateItem(id, { status: STATUS.RESOLVED });
-  }
+    return created;
+  }, []);
 
-  function reopenItem(id) {
-    updateItem(id, { status: 'open' });
-  }
+  // UPDATE ITEM
+  const updateItem = useCallback(async (id, updates) => {
+    const response = await api.put(
+      `/api/items/${encodeURIComponent(id)}`,
+      requestBody({
+        ...updates,
+        type: updates.type,
+        title: updates.title,
+        category: updates.category,
+        description: updates.description,
+        location: updates.location,
+        date: updates.date,
+        image: updates.image,
+      })
+    );
 
-  function getItem(id) {
-    return items.find((it) => it.id === id) || null;
-  }
+    const updated = normalizeItem(response.data);
 
-  function addMessage({ itemId, fromUserId, fromName, fromContact, text }) {
-    const msg = {
-      id: makeId('msg'),
-      itemId,
-      fromUserId,
-      fromName,
-      fromContact,
-      text,
-      createdAt: new Date().toISOString(),
-    };
-    persistMessages([...messages, msg]);
-    return msg;
-  }
+    setItems((current) =>
+      current.map((item) =>
+        item.id === updated.id ? updated : item
+      )
+    );
 
-  function messagesForItem(itemId) {
-    return messages
-      .filter((m) => m.itemId === itemId)
-      .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
-  }
+    return updated;
+  }, []);
 
-  function itemsByOwner(ownerId) {
-    return items.filter((it) => it.ownerId === ownerId);
-  }
+  // DELETE ITEM
+  const deleteItem = useCallback(async (id) => {
+    await api.delete(`/api/items/${encodeURIComponent(id)}`);
+
+    setItems((current) =>
+      current.filter((item) => item.id !== String(id))
+    );
+
+    setMessages((current) =>
+      current.filter((message) => message.itemId !== String(id))
+    );
+  }, []);
+
+  // CHANGE STATUS
+  const changeStatus = useCallback(async (id, status) => {
+    const response = await api.patch(
+      `/api/items/${encodeURIComponent(id)}/status`,
+      { status: String(status).toUpperCase() }
+    );
+
+    const updated = normalizeItem(response.data);
+
+    setItems((current) =>
+      current.map((item) =>
+        item.id === updated.id ? updated : item
+      )
+    );
+
+    return updated;
+  }, []);
+
+  const markResolved = useCallback(
+    (id) => changeStatus(id, STATUS.RESOLVED),
+    [changeStatus]
+  );
+
+  const reopenItem = useCallback(
+    (id) => changeStatus(id, "open"),
+    [changeStatus]
+  );
+
+  // FIND ITEM
+  const getItem = useCallback(
+    (id) => items.find((item) => item.id === String(id)) || null,
+    [items]
+  );
+
+  // FIND USER'S ITEMS
+  const itemsByOwner = useCallback(
+    (ownerId) =>
+      items.filter((item) => item.ownerId === String(ownerId)),
+    [items]
+  );
+
+  // SEND MESSAGE: Spring Boot saves it in PostgreSQL.
+  const addMessage = useCallback(async ({
+    itemId,
+    fromName,
+    fromContact,
+    text,
+  }) => {
+    const response = await api.post(
+      `/api/items/${encodeURIComponent(itemId)}/messages`,
+      {
+        fromName: fromName?.trim(),
+        fromContact: fromContact?.trim(),
+        text: text?.trim(),
+      }
+    );
+
+    const saved = normalizeMessage(response.data, itemId);
+
+    setMessages((current) => [
+      ...current.filter((message) => message.id !== saved.id),
+      saved,
+    ]);
+
+    return saved;
+  }, []);
+
+  // FETCH OWNER'S INBOX: stable function reference.
+  const fetchMessagesForItem = useCallback(async (itemId) => {
+    const response = await api.get(
+      `/api/items/${encodeURIComponent(itemId)}/messages`
+    );
+
+    const fetched = (response.data || []).map((message) =>
+      normalizeMessage(message, itemId)
+    );
+
+    setMessages((current) => [
+      ...current.filter(
+        (message) => message.itemId !== String(itemId)
+      ),
+      ...fetched,
+    ]);
+
+    return fetched;
+  }, []);
+
+  // READ MESSAGES ALREADY IN MEMORY.
+  const messagesForItem = useCallback(
+    (itemId) =>
+      messages
+        .filter((message) => message.itemId === String(itemId))
+        .sort(
+          (a, b) =>
+            new Date(a.createdAt) - new Date(b.createdAt)
+        ),
+    [messages]
+  );
 
   return (
     <ItemsContext.Provider
       value={{
         items,
+        messages,
+        ready,
+        loadItems,
         addItem,
         updateItem,
         deleteItem,
         markResolved,
         reopenItem,
         getItem,
-        addMessage,
-        messagesForItem,
         itemsByOwner,
+        addMessage,
+        fetchMessagesForItem,
+        messagesForItem,
       }}
     >
       {children}
@@ -186,7 +282,11 @@ export function ItemsProvider({ children }) {
 }
 
 export function useItems() {
-  const ctx = useContext(ItemsContext);
-  if (!ctx) throw new Error('useItems must be used within ItemsProvider');
-  return ctx;
+  const context = useContext(ItemsContext);
+
+  if (!context) {
+    throw new Error("useItems must be used within ItemsProvider");
+  }
+
+  return context;
 }

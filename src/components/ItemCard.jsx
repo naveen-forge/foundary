@@ -6,6 +6,7 @@ function formatDate(iso) {
 }
 
 export default function ItemCard({ item }) {
+  
   const isResolved = item.status === 'resolved';
   const tagClass = isResolved ? 'tag-resolved' : item.type === 'lost' ? 'tag-lost' : 'tag-found';
   const tagLabel = isResolved ? (item.type === 'lost' ? 'Reunited' : 'Claimed') : item.type === 'lost' ? 'Lost' : 'Found';

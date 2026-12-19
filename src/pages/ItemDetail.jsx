@@ -1,32 +1,186 @@
-import React, { useState } from 'react';
+
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+
 import { useItems } from '../context/ItemsContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
 function formatDate(iso) {
-  return new Date(iso).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
+  if (!iso) return 'Date unavailable';
+
+  return new Date(iso).toLocaleDateString(undefined, {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
 }
 
 export default function ItemDetail() {
   const { id } = useParams();
-  const { getItem, deleteItem, markResolved, reopenItem, addMessage, messagesForItem } = useItems();
+
+  const {
+    getItem,
+    deleteItem,
+    markResolved,
+    reopenItem,
+    addMessage,
+    messagesForItem,
+    fetchMessagesForItem,
+  } = useItems();
+
   const { user } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
   const item = getItem(id);
+
   const [messageText, setMessageText] = useState('');
   const [guestName, setGuestName] = useState(user?.name || '');
   const [guestContact, setGuestContact] = useState(user?.email || '');
   const [sent, setSent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [loadingMessages, setLoadingMessages] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const isOwner = Boolean(
+    item && user && String(user.id) === String(item.ownerId)
+  );
+
+  const isResolved = item?.status === 'resolved';
+
+  const thread = item && isOwner
+    ? messagesForItem(item.id)
+    : [];
+
+  // Fetch inbox only for the notice owner.
+  // fetchMessagesForItem must be stable via useCallback in ItemsContext.
+  useEffect(() => {
+    if (!item || !isOwner) {
+      setLoadingMessages(false);
+      return;
+    }
+
+    let active = true;
+
+    async function loadMessages() {
+      setLoadingMessages(true);
+
+      try {
+        await fetchMessagesForItem(item.id);
+      } catch (error) {
+        console.error('Unable to load messages:', error);
+
+        if (active) {
+          showToast(
+            error.response?.data?.message ||
+              'Unable to load messages. Please try again.',
+            'rust'
+          );
+        }
+      } finally {
+        if (active) {
+          setLoadingMessages(false);
+        }
+      }
+    }
+
+    loadMessages();
+
+    return () => {
+      active = false;
+    };
+  }, [item?.id, isOwner, fetchMessagesForItem]);
+
+  // Send message to Spring Boot; backend saves it in PostgreSQL.
+  async function handleSendMessage(e) {
+    e.preventDefault();
+
+    if (sending || isResolved) return;
+
+    if (
+      !messageText.trim() ||
+      !guestName.trim() ||
+      !guestContact.trim()
+    ) {
+      showToast('Please fill in all message fields.', 'rust');
+      return;
+    }
+
+    setSending(true);
+
+    try {
+      await addMessage({
+        itemId: item.id,
+        fromName: guestName.trim(),
+        fromContact: guestContact.trim(),
+        text: messageText.trim(),
+      });
+
+      setSent(true);
+      setMessageText('');
+
+      showToast(
+        'Message sent to the person who posted this notice.',
+        'teal'
+      );
+    } catch (error) {
+      console.error('Message sending failed:', error);
+
+      showToast(
+        error.response?.data?.message ||
+          'Unable to send message. Please try again.',
+        'rust'
+      );
+    } finally {
+      setSending(false);
+    }
+  }
+
+  // Delete notice.
+  async function handleDelete() {
+    try {
+      await deleteItem(item.id);
+
+      showToast('Notice deleted.', 'rust');
+      navigate('/dashboard');
+    } catch (error) {
+      console.error('Delete failed:', error);
+
+      showToast(
+        error.response?.data?.message ||
+          'Unable to delete notice. Please try again.',
+        'rust'
+      );
+    }
+  }
+
+  // Mark resolved or reopen.
+  async function handleStatusChange() {
+    try {
+      if (isResolved) {
+        await reopenItem(item.id);
+        showToast('Notice reopened.', 'teal');
+      } else {
+        await markResolved(item.id);
+        showToast('Notice marked as resolved.', 'teal');
+      }
+    } catch (error) {
+      console.error('Status update failed:', error);
+
+      showToast(
+        error.response?.data?.message ||
+          'Unable to update notice status.',
+        'rust'
+      );
+    }
+  }
 
   if (!item) {
     return (
       <div className="container item-detail">
         <h1>Notice not found</h1>
-        <p>This notice may have been removed.</p>
+        <p>This notice may have been removed or is not loaded yet.</p>
         <Link to="/browse" className="btn btn-outline">
           Back to browse
         </Link>
@@ -34,33 +188,19 @@ export default function ItemDetail() {
     );
   }
 
-  const isOwner = user && user.id === item.ownerId;
-  const isResolved = item.status === 'resolved';
-  const thread = isOwner ? messagesForItem(item.id) : [];
+  const tagClass = isResolved
+    ? 'tag-resolved'
+    : item.type === 'lost'
+      ? 'tag-lost'
+      : 'tag-found';
 
-  function handleSendMessage(e) {
-    e.preventDefault();
-    if (!messageText.trim() || !guestName.trim() || !guestContact.trim()) return;
-    addMessage({
-      itemId: item.id,
-      fromUserId: user?.id || null,
-      fromName: guestName.trim(),
-      fromContact: guestContact.trim(),
-      text: messageText.trim(),
-    });
-    setSent(true);
-    setMessageText('');
-    showToast('Message sent to the person who posted this notice.', 'teal');
-  }
-
-  function handleDelete() {
-    deleteItem(item.id);
-    showToast('Notice deleted.', 'rust');
-    navigate('/dashboard');
-  }
-
-  const tagClass = isResolved ? 'tag-resolved' : item.type === 'lost' ? 'tag-lost' : 'tag-found';
-  const tagLabel = isResolved ? (item.type === 'lost' ? 'Reunited' : 'Claimed') : item.type === 'lost' ? 'Lost' : 'Found';
+  const tagLabel = isResolved
+    ? item.type === 'lost'
+      ? 'Reunited'
+      : 'Claimed'
+    : item.type === 'lost'
+      ? 'Lost'
+      : 'Found';
 
   return (
     <div className="container item-detail">
@@ -73,7 +213,9 @@ export default function ItemDetail() {
           {item.image ? (
             <img src={item.image} alt={item.title} />
           ) : (
-            <div className="detail-media-placeholder">{item.category?.charAt(0) || '?'}</div>
+            <div className="detail-media-placeholder">
+              {item.category?.charAt(0) || '?'}
+            </div>
           )}
         </div>
 
@@ -82,63 +224,91 @@ export default function ItemDetail() {
             <span className="tag-dot" />
             {tagLabel}
           </span>
+
           <h1>{item.title}</h1>
+
           <dl className="detail-facts">
             <div>
               <dt>Category</dt>
               <dd>{item.category}</dd>
             </div>
+
             <div>
               <dt>Location</dt>
               <dd>{item.location}</dd>
             </div>
+
             <div>
               <dt>{item.type === 'lost' ? 'Date lost' : 'Date found'}</dt>
               <dd>{formatDate(item.date)}</dd>
             </div>
+
             <div>
               <dt>Posted by</dt>
               <dd>{item.ownerName}</dd>
             </div>
           </dl>
+
           <p className="detail-desc">{item.description}</p>
 
           {isOwner ? (
             <div className="owner-actions">
-              {isResolved ? (
-                <button className="btn btn-outline" onClick={() => reopenItem(item.id)}>
-                  Reopen notice
-                </button>
-              ) : (
-                <button className="btn btn-teal" onClick={() => markResolved(item.id)}>
-                  Mark as {item.type === 'lost' ? 'reunited' : 'claimed'}
-                </button>
-              )}
+              <button
+                type="button"
+                className="btn btn-teal"
+                onClick={handleStatusChange}
+              >
+                {isResolved
+                  ? 'Reopen notice'
+                  : `Mark as ${item.type === 'lost' ? 'reunited' : 'claimed'}`}
+              </button>
+
               {confirmDelete ? (
                 <span className="confirm-row">
                   Delete this notice permanently?
-                  <button className="btn btn-danger btn-sm" onClick={handleDelete}>
+
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    onClick={handleDelete}
+                  >
                     Yes, delete
                   </button>
-                  <button className="btn btn-outline btn-sm" onClick={() => setConfirmDelete(false)}>
+
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setConfirmDelete(false)}
+                  >
                     Cancel
                   </button>
                 </span>
               ) : (
-                <button className="btn btn-outline" onClick={() => setConfirmDelete(true)}>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setConfirmDelete(true)}
+                >
                   Delete
                 </button>
               )}
             </div>
           ) : (
             <div className="contact-card">
-              <h3>{isResolved ? 'This notice has been resolved' : `Think this is yours, or you know whose it is?`}</h3>
+              <h3>
+                {isResolved
+                  ? 'This notice has been resolved'
+                  : 'Think this is yours, or you know whose it is?'}
+              </h3>
+
               {isResolved ? (
-                <p>It's no longer active, but you can still view the details above.</p>
+                <p>
+                  It is no longer active, but you can still view the details above.
+                </p>
               ) : sent ? (
                 <p className="sent-confirm">
-                  Thanks &mdash; your message has been sent to {item.ownerName}. They'll reach out using the contact
-                  details you provided.
+                  Thanks — your message has been sent to {item.ownerName}.
+                  They can reach you using the contact details you provided.
                 </p>
               ) : (
                 <form onSubmit={handleSendMessage} className="message-form">
@@ -150,9 +320,11 @@ export default function ItemDetail() {
                         type="text"
                         value={guestName}
                         onChange={(e) => setGuestName(e.target.value)}
+                        maxLength={100}
                         required
                       />
                     </div>
+
                     <div className="field">
                       <label htmlFor="guestContact">Email or phone</label>
                       <input
@@ -160,10 +332,12 @@ export default function ItemDetail() {
                         type="text"
                         value={guestContact}
                         onChange={(e) => setGuestContact(e.target.value)}
+                        maxLength={150}
                         required
                       />
                     </div>
                   </div>
+
                   <div className="field">
                     <label htmlFor="messageText">Message</label>
                     <textarea
@@ -171,11 +345,17 @@ export default function ItemDetail() {
                       placeholder="Describe how you can identify it, or where you saw it..."
                       value={messageText}
                       onChange={(e) => setMessageText(e.target.value)}
+                      maxLength={2000}
                       required
                     />
                   </div>
-                  <button type="submit" className="btn btn-amber btn-block">
-                    Send message
+
+                  <button
+                    type="submit"
+                    className="btn btn-amber btn-block"
+                    disabled={sending}
+                  >
+                    {sending ? 'Sending...' : 'Send message'}
                   </button>
                 </form>
               )}
@@ -184,21 +364,35 @@ export default function ItemDetail() {
         </div>
       </div>
 
-      {isOwner && thread.length > 0 && (
+      {isOwner && (
         <div className="thread-section">
           <h2>Messages ({thread.length})</h2>
-          <ul className="thread-list">
-            {thread.map((m) => (
-              <li key={m.id} className="thread-item">
-                <div className="thread-head">
-                  <strong>{m.fromName}</strong>
-                  <span className="thread-contact">{m.fromContact}</span>
-                  <span className="thread-date">{formatDate(m.createdAt)}</span>
-                </div>
-                <p>{m.text}</p>
-              </li>
-            ))}
-          </ul>
+
+          {loadingMessages ? (
+            <p>Loading messages...</p>
+          ) : thread.length === 0 ? (
+            <p>No messages received yet.</p>
+          ) : (
+            <ul className="thread-list">
+              {thread.map((message) => (
+                <li key={message.id} className="thread-item">
+                  <div className="thread-head">
+                    <strong>{message.fromName}</strong>
+
+                    <span className="thread-contact">
+                      {message.fromContact}
+                    </span>
+
+                    <span className="thread-date">
+                      {formatDate(message.createdAt)}
+                    </span>
+                  </div>
+
+                  <p>{message.text}</p>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 
@@ -235,7 +429,7 @@ export default function ItemDetail() {
         .detail-facts dd { margin: 0; font-weight: 600; }
         .detail-desc { color: var(--ink); }
         .owner-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 18px; }
-        .confirm-row { display: flex; gap: 8px; align-items: center; font-size: 0.88rem; color: var(--ink-soft); }
+        .confirm-row { display: flex; gap: 8px; align-items: center; font-size: 0.88rem; color: var(--ink-soft); flex-wrap: wrap; }
         .contact-card {
           margin-top: 24px;
           background: var(--card);
