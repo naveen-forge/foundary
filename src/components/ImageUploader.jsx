@@ -1,13 +1,19 @@
 import React, { useRef } from 'react';
 
-export default function ImageUploader({ value, onChange }) {
+export default function ImageUploader({
+  value,
+  onChange,
+  maxFileSize = 3 * 1024 * 1024,
+  addLabel = 'Add a photo',
+  removeLabel = 'Remove photo',
+}) {
   const inputRef = useRef(null);
 
   function handleFile(e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 3 * 1024 * 1024) {
-      alert('Please choose an image under 3MB.');
+    if (file.size > maxFileSize) {
+      alert(`Please choose an image under ${Math.round(maxFileSize / 1024 / 1024)}MB.`);
       return;
     }
     const reader = new FileReader();
@@ -21,7 +27,7 @@ export default function ImageUploader({ value, onChange }) {
         <div className="preview-wrap">
           <img src={value} alt="Selected preview" />
           <button type="button" className="btn btn-outline btn-sm" onClick={() => onChange('')}>
-            Remove photo
+            {removeLabel}
           </button>
         </div>
       ) : (
@@ -29,7 +35,7 @@ export default function ImageUploader({ value, onChange }) {
           <span className="upload-icon" aria-hidden="true">
             +
           </span>
-          Add a photo
+          {addLabel}
         </button>
       )}
       <input

@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useItems } from '../context/ItemsContext';
+import ImageUploader from '../components/ImageUploader';
+import { readValue, removeValue, writeValue } from '../utils/storage';
 
 function formatDate(value) {
   if (!value) return 'Date unavailable';
@@ -24,6 +26,33 @@ export default function Dashboard() {
     fetchMessagesForItem,
   } = useItems();
   const [filter, setFilter] = useState('active');
+  const profileStorageKey = user?.id ? `profile-image:${user.id}` : null;
+  const [profileImage, setProfileImage] = useState(() =>
+    profileStorageKey ? readValue(profileStorageKey, '') : ''
+  );
+  const [profileError, setProfileError] = useState('');
+
+  useEffect(() => {
+    setProfileImage(profileStorageKey ? readValue(profileStorageKey, '') : '');
+    setProfileError('');
+  }, [profileStorageKey]);
+
+  function updateProfileImage(image) {
+    if (!profileStorageKey) return;
+
+    setProfileError('');
+    if (!image) {
+      removeValue(profileStorageKey);
+      setProfileImage('');
+      return;
+    }
+
+    if (writeValue(profileStorageKey, image)) {
+      setProfileImage(image);
+    } else {
+      setProfileError('Your photo could not be saved locally. Try a smaller image.');
+    }
+  }
 
   const myItems = useMemo(
     () =>
@@ -98,14 +127,27 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="summary-profile">
-            <div className="profile-avatar" aria-hidden="true">
-              {firstName.charAt(0).toUpperCase()}
-            </div>
+            <ProfileAvatar image={profileImage} name={firstName} />
             <div>
               <strong>{user?.name || 'User'}</strong>
               <span>{user?.email}</span>
             </div>
           </div>
+        </section>
+
+        <section className="profile-photo-panel" aria-labelledby="profile-photo-title">
+          <div>
+            <h2 id="profile-photo-title">Profile photo</h2>
+            <p>This photo is stored only in this browser and appears on your dashboard notices.</p>
+            {profileError && <p className="profile-photo-error" role="alert">{profileError}</p>}
+          </div>
+          <ImageUploader
+            value={profileImage}
+            onChange={updateProfileImage}
+            maxFileSize={1024 * 1024}
+            addLabel="Add profile photo"
+            removeLabel="Remove profile photo"
+          />
         </section>
 
         <section className="dashboard-content">
@@ -164,6 +206,8 @@ export default function Dashboard() {
                   key={item.id}
                   item={item}
                   messageCount={messagesForItem(item.id).length}
+                  profileImage={profileImage}
+                  ownerName={user?.name || 'User'}
                 />
               ))}
             </div>
@@ -247,6 +291,23 @@ export default function Dashboard() {
           font-family: var(--font-head);
           font-size: 1.2rem;
         }
+        .profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+        .profile-photo-panel {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 24px;
+          padding: 20px 24px;
+          margin-bottom: 34px;
+          border: 1px solid var(--line);
+          border-radius: var(--radius-m);
+          background: var(--card);
+        }
+        .profile-photo-panel h2 { margin: 0 0 4px; font-size: 1.1rem; }
+        .profile-photo-panel p { margin: 0; font-size: 0.84rem; }
+        .profile-photo-panel .image-uploader { min-width: 200px; }
+        .profile-photo-panel .upload-box { padding: 18px 16px; }
+        .profile-photo-error { color: var(--rust-dark); margin-top: 8px !important; }
 
         .dashboard-content {
           border: 1px solid var(--line);
@@ -334,6 +395,15 @@ export default function Dashboard() {
           white-space: nowrap;
         }
         .dashboard-notice-title:hover { color: var(--teal-dark); }
+        .dashboard-notice-owner {
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          margin-top: 7px;
+          color: var(--ink-soft);
+          font-size: 0.78rem;
+        }
+        .notice-avatar { width: 24px; height: 24px; font-family: var(--font-body); font-size: 0.7rem; }
         .dashboard-notice-meta {
           display: flex;
           gap: 8px;
@@ -369,6 +439,8 @@ export default function Dashboard() {
           .summary-card { border-right: 0; border-bottom: 1px solid var(--line); min-height: 84px; }
           .summary-card:nth-child(3) { border-bottom: 0; }
           .summary-profile { grid-column: auto; }
+          .profile-photo-panel { align-items: flex-start; flex-direction: column; }
+          .profile-photo-panel .image-uploader { width: 100%; }
           .dashboard-toolbar { align-items: flex-start; flex-direction: column; }
           .dashboard-tabs { width: 100%; }
           .dashboard-tabs button { flex: 1; }
@@ -381,7 +453,15 @@ export default function Dashboard() {
   );
 }
 
-function DashboardNotice({ item, messageCount }) {
+function ProfileAvatar({ image, name, className = '' }) {
+  return (
+    <div className={`profile-avatar ${className}`} aria-label={`${name}'s profile photo`}>
+      {image ? <img src={image} alt="" /> : name.charAt(0).toUpperCase()}
+    </div>
+  );
+}
+
+function DashboardNotice({ item, messageCount, profileImage, ownerName }) {
   const resolved = item.status === 'resolved';
 
   return (
@@ -401,6 +481,10 @@ function DashboardNotice({ item, messageCount }) {
         <Link to={`/item/${item.id}`} className="dashboard-notice-title">
           {item.title}
         </Link>
+        <div className="dashboard-notice-owner">
+          <ProfileAvatar image={profileImage} name={ownerName} className="notice-avatar" />
+          <span>Posted by {ownerName}</span>
+        </div>
         <div className="dashboard-notice-meta">
           <span>{item.category}</span>
           <span>·</span>

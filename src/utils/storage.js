@@ -38,8 +38,10 @@ export function readValue(name, fallback = null) {
 export function writeValue(name, value) {
   try {
     localStorage.setItem(key(name), JSON.stringify(value));
+    return true;
   } catch (err) {
     console.error(`Could not write "${name}" to storage`, err);
+    return false;
   }
 }
 
