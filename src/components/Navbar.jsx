@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import ThemeToggle from './ThemeToggle';
 
 export default function Navbar() {
   const { user, logout } = useAuth();
@@ -39,6 +40,7 @@ export default function Navbar() {
           <NavLink to="/post" onClick={() => setOpen(false)}>
             Post a notice
           </NavLink>
+          <ThemeToggle />
           {user ? (
             <>
               <NavLink to="/dashboard" onClick={() => setOpen(false)}>
@@ -127,6 +129,20 @@ export default function Navbar() {
           color: var(--ink-soft);
           white-space: nowrap;
         }
+        .theme-toggle {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          border: 1px solid var(--line-strong);
+          border-radius: 999px;
+          padding: 6px 10px;
+          background: transparent;
+          color: var(--ink);
+          font-size: 0.78rem;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .theme-toggle:hover { border-color: var(--teal); color: var(--teal-dark); }
         @media (max-width: 760px) {
           .nav-toggle { display: flex; }
           .nav-links {

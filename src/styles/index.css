@@ -32,6 +32,24 @@
   --shadow-card: 0 1px 0 rgba(33, 48, 58, 0.04), 0 8px 20px -14px rgba(33, 48, 58, 0.35);
 }
 
+:root[data-theme="dark"] {
+  --paper: #172028;
+  --card: #202c35;
+  --ink: #eef3f2;
+  --ink-soft: #b8c4c8;
+  --ink-faint: #82939a;
+  --line: #3a4952;
+  --line-strong: #52636c;
+  --amber: #e0a54d;
+  --amber-dark: #f1bb67;
+  --rust: #e47760;
+  --rust-dark: #f09883;
+  --teal: #64aa99;
+  --teal-dark: #9bd1c5;
+  --focus: #9bd1c5;
+  --shadow-card: 0 1px 0 rgba(0, 0, 0, 0.25), 0 8px 22px -14px rgba(0, 0, 0, 0.8);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -49,6 +67,7 @@ body {
   font-size: 16px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  transition: background 0.2s ease, color 0.2s ease;
 }
 
 #root {
