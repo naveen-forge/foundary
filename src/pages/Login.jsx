@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { isValidEmail } from '../utils/validation';
 
 export default function Login() {
   const { login } = useAuth();
@@ -27,6 +28,11 @@ export default function Login() {
 
     if (!form.email.trim() || !form.password) {
       setError('Please enter your email and password.');
+      return;
+    }
+
+    if (!isValidEmail(form.email)) {
+      setError('Please enter a valid email address.');
       return;
     }
 

@@ -6,6 +6,7 @@ import { useItems } from '../context/ItemsContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import ProfileAvatar from '../components/ProfileAvatar';
+import { isValidContact } from '../utils/validation';
 
 function formatDate(iso) {
   if (!iso) return 'Date unavailable';
@@ -105,6 +106,11 @@ export default function ItemDetail() {
       !guestContact.trim()
     ) {
       showToast('Please fill in all message fields.', 'rust');
+      return;
+    }
+
+    if (!isValidContact(guestContact)) {
+      showToast('Enter a valid email address or phone number.', 'rust');
       return;
     }
 
@@ -334,6 +340,7 @@ export default function ItemDetail() {
                       <input
                         id="guestContact"
                         type="text"
+                        inputMode="email"
                         value={guestContact}
                         onChange={(e) => setGuestContact(e.target.value)}
                         maxLength={150}

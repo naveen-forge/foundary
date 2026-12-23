@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { authStyles } from './Login';
+import { isValidEmail, isValidPhone } from '../utils/validation';
 
 export default function Signup() {
   const { signup } = useAuth();
@@ -37,6 +38,16 @@ export default function Signup() {
 
     if (!form.email.trim()) {
       setError('Please enter your email.');
+      return;
+    }
+
+    if (!isValidEmail(form.email)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+
+    if (form.phone.trim() && !isValidPhone(form.phone)) {
+      setError('Please enter a valid phone number with 7 to 15 digits.');
       return;
     }
 
@@ -120,6 +131,8 @@ export default function Signup() {
             <input
               id="phone"
               type="tel"
+              inputMode="tel"
+              maxLength={20}
               value={form.phone}
               onChange={(e) =>
                 setForm({ ...form, phone: e.target.value })
