@@ -48,6 +48,10 @@ function normalizeMessage(message, itemId) {
       message.fromUserId == null
         ? null
         : String(message.fromUserId),
+    toUserId:
+      message.toUserId == null
+        ? null
+        : String(message.toUserId),
   };
 }
 
@@ -205,6 +209,7 @@ console.log("Items count:", response.data.content?.length);
     fromName,
     fromContact,
     text,
+    recipientUserId = null,
   }) => {
     const response = await api.post(
       `/api/items/${encodeURIComponent(itemId)}/messages`,
@@ -212,6 +217,7 @@ console.log("Items count:", response.data.content?.length);
         fromName: fromName?.trim(),
         fromContact: fromContact?.trim(),
         text: text?.trim(),
+        recipientUserId,
       }
     );
 

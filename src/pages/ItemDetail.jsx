@@ -44,6 +44,9 @@ export default function ItemDetail() {
   const [sending, setSending] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [replyTo, setReplyTo] = useState(null);
+  const [replyText, setReplyText] = useState('');
+  const [replying, setReplying] = useState(false);
 
   const isOwner = Boolean(
     item && user && String(user.id) === String(item.ownerId)
@@ -51,14 +54,13 @@ export default function ItemDetail() {
 
   const isResolved = item?.status === 'resolved';
 
-  const thread = item && isOwner
+  const thread = item && user
     ? messagesForItem(item.id)
     : [];
 
-  // Fetch inbox only for the notice owner.
-  // fetchMessagesForItem must be stable via useCallback in ItemsContext.
+  // Owners see their inbox; signed-in contacts see only their own thread.
   useEffect(() => {
-    if (!item || !isOwner) {
+    if (!item || !user) {
       setLoadingMessages(false);
       return;
     }
@@ -92,7 +94,7 @@ export default function ItemDetail() {
     return () => {
       active = false;
     };
-  }, [item?.id, isOwner, fetchMessagesForItem]);
+  }, [item?.id, user?.id, fetchMessagesForItem]);
 
   // Send message to Spring Boot; backend saves it in PostgreSQL.
   async function handleSendMessage(e) {
@@ -127,6 +129,8 @@ export default function ItemDetail() {
       setSent(true);
       setMessageText('');
 
+      if (user) await fetchMessagesForItem(item.id);
+
       showToast(
         'Message sent to the person who posted this notice.',
         'teal'
@@ -141,6 +145,30 @@ export default function ItemDetail() {
       );
     } finally {
       setSending(false);
+    }
+  }
+
+  async function handleReply(event) {
+    event.preventDefault();
+    if (!replyTo || !replyText.trim() || replying) return;
+
+    setReplying(true);
+    try {
+      await addMessage({
+        itemId: item.id,
+        fromName: user.name,
+        fromContact: user.email,
+        text: replyText.trim(),
+        recipientUserId: replyTo,
+      });
+      setReplyText('');
+      setReplyTo(null);
+      await fetchMessagesForItem(item.id);
+      showToast('Reply sent.', 'teal');
+    } catch (error) {
+      showToast(error.response?.data?.message || 'Unable to send your reply.', 'rust');
+    } finally {
+      setReplying(false);
     }
   }
 
@@ -315,12 +343,13 @@ export default function ItemDetail() {
                 <p>
                   It is no longer active, but you can still view the details above.
                 </p>
-              ) : sent ? (
-                <p className="sent-confirm">
-                  Thanks — your message has been sent to {item.ownerName}.
-                  They can reach you using the contact details you provided.
-                </p>
               ) : (
+                <>
+                {sent && (
+                  <p className="sent-confirm">
+                    Message sent to {item.ownerName}. {user ? 'You can continue the conversation below.' : 'They can reply using the contact details you provided.'}
+                  </p>
+                )}
                 <form onSubmit={handleSendMessage} className="message-form">
                   <div className="field-row">
                     <div className="field">
@@ -366,18 +395,19 @@ export default function ItemDetail() {
                     className="btn btn-amber btn-block"
                     disabled={sending}
                   >
-                    {sending ? 'Sending...' : 'Send message'}
+                    {sending ? 'Sending...' : sent ? 'Send another message' : 'Send message'}
                   </button>
                 </form>
+                </>
               )}
             </div>
           )}
         </div>
       </div>
 
-      {isOwner && (
+      {user && (isOwner || thread.length > 0) && (
         <div className="thread-section">
-          <h2>Messages ({thread.length})</h2>
+          <h2>{isOwner ? `Messages (${thread.length})` : 'Conversation'}</h2>
 
           {loadingMessages ? (
             <p>Loading messages...</p>
@@ -400,9 +430,25 @@ export default function ItemDetail() {
                   </div>
 
                   <p>{message.text}</p>
+                  {isOwner && message.fromUserId && String(message.fromUserId) !== String(user.id) && (
+                    <button type="button" className="btn btn-outline btn-sm thread-reply" onClick={() => setReplyTo(message.fromUserId)}>
+                      Reply
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
+          )}
+
+          {isOwner && replyTo && (
+            <form className="reply-form" onSubmit={handleReply}>
+              <label htmlFor="replyText">Reply to this user</label>
+              <textarea id="replyText" value={replyText} onChange={(e) => setReplyText(e.target.value)} maxLength={2000} required />
+              <div className="reply-actions">
+                <button type="submit" className="btn btn-primary btn-sm" disabled={replying}>{replying ? 'Sending...' : 'Send reply'}</button>
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => { setReplyTo(null); setReplyText(''); }}>Cancel</button>
+              </div>
+            </form>
           )}
         </div>
       )}
@@ -471,6 +517,11 @@ export default function ItemDetail() {
         .thread-contact { color: var(--teal-dark); }
         .thread-date { color: var(--ink-faint); margin-left: auto; }
         .thread-item p { margin: 0; color: var(--ink); }
+        .thread-reply { margin-top: 12px; }
+        .reply-form { margin-top: 18px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--card); }
+        .reply-form label { display: block; font-weight: 600; font-size: 0.88rem; margin-bottom: 6px; }
+        .reply-form textarea { width: 100%; min-height: 90px; padding: 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-s); background: var(--card); }
+        .reply-actions { display: flex; gap: 8px; margin-top: 10px; }
         @media (max-width: 760px) {
           .detail-grid { grid-template-columns: 1fr; }
           .detail-facts { grid-template-columns: 1fr 1fr; }
