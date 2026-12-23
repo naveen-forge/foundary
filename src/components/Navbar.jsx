@@ -22,17 +22,6 @@ export default function Navbar() {
           Foundry
         </Link>
 
-        <button
-          className="nav-toggle"
-          aria-label="Toggle navigation"
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
-        >
-          <span />
-          <span />
-          <span />
-        </button>
-
         <nav className={`nav-links ${open ? 'open' : ''}`}>
           <NavLink to="/browse" onClick={() => setOpen(false)}>
             Browse
@@ -40,7 +29,6 @@ export default function Navbar() {
           <NavLink to="/post" onClick={() => setOpen(false)}>
             Post a notice
           </NavLink>
-          <ThemeToggle />
           {user ? (
             <>
               <NavLink to="/dashboard" onClick={() => setOpen(false)}>
@@ -62,6 +50,20 @@ export default function Navbar() {
             </>
           )}
         </nav>
+
+        <div className="navbar-controls">
+          <ThemeToggle />
+          <button
+            className="nav-toggle"
+            aria-label="Toggle navigation"
+            aria-expanded={open}
+            onClick={() => setOpen((o) => !o)}
+          >
+            <span />
+            <span />
+            <span />
+          </button>
+        </div>
       </div>
 
       <style>{`
@@ -104,6 +106,12 @@ export default function Navbar() {
           cursor: pointer;
           padding: 8px;
         }
+        .navbar-controls {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          margin-left: 18px;
+        }
         .nav-toggle span {
           width: 22px;
           height: 2px;
@@ -145,6 +153,7 @@ export default function Navbar() {
         .theme-toggle:hover { border-color: var(--teal); color: var(--teal-dark); }
         @media (max-width: 760px) {
           .nav-toggle { display: flex; }
+          .navbar-controls { margin-left: auto; }
           .nav-links {
             position: absolute;
             top: 68px;
