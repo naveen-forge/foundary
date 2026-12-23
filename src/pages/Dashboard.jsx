@@ -1,236 +1,437 @@
-
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useItems } from '../context/ItemsContext';
-import ItemCard from '../components/ItemCard';
+
+function formatDate(value) {
+  if (!value) return 'Date unavailable';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Date unavailable';
+  return date.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
 
 export default function Dashboard() {
   const { user } = useAuth();
-  const { itemsByOwner, messagesForItem } = useItems();
+  const {
+    items,
+    ready,
+    itemsByOwner,
+    messagesForItem,
+    fetchMessagesForItem,
+  } = useItems();
+  const [filter, setFilter] = useState('active');
 
-  const myItems = itemsByOwner(user?.id)
-    .slice()
-    .sort(
-      (a, b) =>
-        new Date(b.createdAt) - new Date(a.createdAt)
+  const myItems = useMemo(
+    () =>
+      itemsByOwner(user?.id)
+        .slice()
+        .sort(
+          (a, b) =>
+            new Date(b.createdAt || b.date) -
+            new Date(a.createdAt || a.date)
+        ),
+    [itemsByOwner, items, user?.id]
+  );
+
+  useEffect(() => {
+    if (!ready || !myItems.length) return;
+
+    Promise.allSettled(
+      myItems.map((item) => fetchMessagesForItem(item.id))
     );
+  }, [ready, myItems, fetchMessagesForItem]);
 
-  const active = myItems.filter(
-    (item) => item.status !== 'resolved'
-  );
-
-  const resolved = myItems.filter(
-    (item) => item.status === 'resolved'
-  );
-
+  const active = myItems.filter((item) => item.status !== 'resolved');
+  const resolved = myItems.filter((item) => item.status === 'resolved');
   const totalMessages = myItems.reduce(
-    (sum, item) =>
-      sum + messagesForItem(item.id).length,
+    (sum, item) => sum + messagesForItem(item.id).length,
     0
   );
 
+  const visibleItems =
+    filter === 'active'
+      ? active
+      : filter === 'resolved'
+        ? resolved
+        : myItems;
+
+  const firstName = user?.name?.trim().split(/\s+/)[0] || 'there';
+
   return (
-    <div className="container dashboard-page">
-      <div className="page-head">
-        <h1>My posts</h1>
-        <p>
-          Manage the notices you've posted and see who
-          has reached out.
-        </p>
-      </div>
-
-      <div className="dash-stats">
-        <div className="dash-stat">
-          <div className="dash-num">{active.length}</div>
-          <div>Active</div>
-        </div>
-
-        <div className="dash-stat">
-          <div className="dash-num">{resolved.length}</div>
-          <div>Resolved</div>
-        </div>
-
-        <div className="dash-stat">
-          <div className="dash-num">{totalMessages}</div>
-          <div>Messages received</div>
-        </div>
-
-        <Link to="/post" className="btn btn-amber dash-cta">
-          Post a new notice
-        </Link>
-      </div>
-
-      {myItems.length === 0 ? (
-        <div className="empty-state">
-          <h3>You haven't posted anything yet</h3>
-          <p>
-            When you lose or find something, post it here
-            so the community can help.
-          </p>
-
-          <Link to="/post" className="btn btn-primary">
-            Post your first notice
+    <div className="dashboard-page">
+      <div className="container">
+        <header className="dashboard-heading">
+          <div>
+            <p className="dashboard-eyebrow">My dashboard</p>
+            <h1>Welcome back, {firstName}</h1>
+            <p>Manage your notices and keep track of community responses.</p>
+          </div>
+          <Link to="/post" className="btn btn-primary dashboard-create">
+            + Post a notice
           </Link>
-        </div>
-      ) : (
-        <>
-          {active.length > 0 && (
-            <section className="dash-section">
-              <h2>Active</h2>
+        </header>
 
-              <div className="item-grid">
-                {active.map((item) => (
-                  <DashCard
-                    key={item.id}
-                    item={item}
-                    messageCount={
-                      messagesForItem(item.id).length
-                    }
-                  />
-                ))}
-              </div>
-            </section>
+        <section className="dashboard-summary" aria-label="Account summary">
+          <div className="summary-card">
+            <span className="summary-icon summary-icon-teal" aria-hidden="true">●</span>
+            <div>
+              <strong>{active.length}</strong>
+              <span>Active notices</span>
+            </div>
+          </div>
+          <div className="summary-card">
+            <span className="summary-icon summary-icon-amber" aria-hidden="true">✓</span>
+            <div>
+              <strong>{resolved.length}</strong>
+              <span>Resolved notices</span>
+            </div>
+          </div>
+          <div className="summary-card">
+            <span className="summary-icon summary-icon-rust" aria-hidden="true">✉</span>
+            <div>
+              <strong>{totalMessages}</strong>
+              <span>Messages received</span>
+            </div>
+          </div>
+          <div className="summary-profile">
+            <div className="profile-avatar" aria-hidden="true">
+              {firstName.charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <strong>{user?.name || 'User'}</strong>
+              <span>{user?.email}</span>
+            </div>
+          </div>
+        </section>
+
+        <section className="dashboard-content">
+          <div className="dashboard-toolbar">
+            <div>
+              <h2>Your notices</h2>
+              <p>{myItems.length} notice{myItems.length === 1 ? '' : 's'} in total</p>
+            </div>
+            <div className="dashboard-tabs" role="tablist" aria-label="Notice status">
+              {[
+                ['active', 'Active', active.length],
+                ['resolved', 'Resolved', resolved.length],
+                ['all', 'All', myItems.length],
+              ].map(([value, label, count]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === value}
+                  className={filter === value ? 'active' : ''}
+                  onClick={() => setFilter(value)}
+                >
+                  {label} <span>{count}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {!ready ? (
+            <div className="dashboard-empty">
+              <p>Loading your notices...</p>
+            </div>
+          ) : visibleItems.length === 0 ? (
+            <div className="dashboard-empty">
+              <div className="empty-icon" aria-hidden="true">◎</div>
+              <h3>
+                {myItems.length === 0
+                  ? 'No notices posted yet'
+                  : `No ${filter === 'all' ? '' : filter} notices`}
+              </h3>
+              <p>
+                {myItems.length === 0
+                  ? 'Post a notice to let the community know what you lost or found.'
+                  : 'Choose another status or post a new notice.'}
+              </p>
+              {myItems.length === 0 && (
+                <Link to="/post" className="btn btn-primary">
+                  Post your first notice
+                </Link>
+              )}
+            </div>
+          ) : (
+            <div className="dashboard-notices">
+              {visibleItems.map((item) => (
+                <DashboardNotice
+                  key={item.id}
+                  item={item}
+                  messageCount={messagesForItem(item.id).length}
+                />
+              ))}
+            </div>
           )}
-
-          {resolved.length > 0 && (
-            <section className="dash-section">
-              <h2>Resolved</h2>
-
-              <div className="item-grid">
-                {resolved.map((item) => (
-                  <DashCard
-                    key={item.id}
-                    item={item}
-                    messageCount={
-                      messagesForItem(item.id).length
-                    }
-                  />
-                ))}
-              </div>
-            </section>
-          )}
-        </>
-      )}
+        </section>
+      </div>
 
       <style>{`
-        .dashboard-page {
-          padding: 44px 24px 80px;
-        }
-
-        .page-head {
-          max-width: 60ch;
-          margin-bottom: 26px;
-        }
-
-        .dash-stats {
+        .dashboard-page { padding: 44px 24px 80px; }
+        .dashboard-heading {
           display: flex;
-          gap: 26px;
-          align-items: center;
-          flex-wrap: wrap;
+          align-items: flex-end;
+          justify-content: space-between;
+          gap: 24px;
+          margin-bottom: 28px;
+        }
+        .dashboard-heading h1 { margin-bottom: 6px; font-size: clamp(2rem, 4vw, 3rem); }
+        .dashboard-heading p:last-child { margin: 0; color: var(--ink-soft); }
+        .dashboard-eyebrow {
+          margin: 0 0 6px;
+          color: var(--teal);
+          font-size: 0.78rem;
+          font-weight: 800;
+          letter-spacing: 0.12em;
+          text-transform: uppercase;
+        }
+        .dashboard-create { white-space: nowrap; }
+
+        .dashboard-summary {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(150px, 1fr)) minmax(220px, 1.4fr);
           border: 1px solid var(--line);
           border-radius: var(--radius-m);
-          padding: 20px 24px;
-          margin-bottom: 36px;
           background: var(--card);
+          margin-bottom: 34px;
+          overflow: hidden;
         }
-
-        .dash-stat {
-          text-align: left;
-        }
-
-        .dash-num {
-          font-family: var(--font-head);
-          font-size: 1.9rem;
-          font-weight: 600;
-          color: var(--teal-dark);
-        }
-
-        .dash-cta {
-          margin-left: auto;
-        }
-
-        .dash-section {
-          margin-bottom: 40px;
-        }
-
-        .dash-section h2 {
-          margin-bottom: 16px;
-        }
-
-        .item-grid {
-          display: grid;
-          grid-template-columns:
-            repeat(auto-fill, minmax(230px, 1fr));
-          gap: 20px;
-        }
-
-        .empty-state {
-          border: 1px dashed var(--line-strong);
-          border-radius: var(--radius-m);
-          padding: 52px 24px;
-          text-align: center;
-        }
-
-        .dash-card-wrap {
-          position: relative;
-          min-width: 0;
-        }
-
-        .dash-card-actions {
+        .summary-card, .summary-profile {
+          min-height: 104px;
           display: flex;
           align-items: center;
-          flex-wrap: wrap;
-          gap: 10px;
-          margin-top: 12px;
+          gap: 14px;
+          padding: 20px;
+          border-right: 1px solid var(--line);
         }
-
-        .dash-edit-btn {
-          text-decoration: none;
+        .summary-profile { border-right: 0; background: #f8f5ed; }
+        .summary-card div, .summary-profile div:last-child {
+          display: flex;
+          flex-direction: column;
+          min-width: 0;
         }
-
-        .msg-badge {
-          display: inline-block;
-          margin-top: 8px;
+        .summary-card strong { font-family: var(--font-head); font-size: 1.75rem; line-height: 1; }
+        .summary-card span:last-child, .summary-profile span {
+          color: var(--ink-soft);
           font-size: 0.8rem;
-          font-weight: 600;
-          color: var(--amber-dark);
+          margin-top: 5px;
+        }
+        .summary-profile strong { overflow: hidden; text-overflow: ellipsis; }
+        .summary-profile span { overflow: hidden; text-overflow: ellipsis; }
+        .summary-icon {
+          width: 38px;
+          height: 38px;
+          border-radius: 50%;
+          display: grid;
+          place-items: center;
+          flex: 0 0 auto;
+          font-size: 0.85rem;
+        }
+        .summary-icon-teal { background: #dfece8; color: var(--teal-dark); }
+        .summary-icon-amber { background: #f4e8cf; color: var(--amber-dark); }
+        .summary-icon-rust { background: #f3ded8; color: var(--rust-dark); }
+        .profile-avatar {
+          width: 44px;
+          height: 44px;
+          border-radius: 50%;
+          display: grid;
+          place-items: center;
+          flex: 0 0 auto;
+          background: var(--teal-dark);
+          color: white;
+          font-family: var(--font-head);
+          font-size: 1.2rem;
+        }
+
+        .dashboard-content {
+          border: 1px solid var(--line);
+          border-radius: var(--radius-m);
+          background: var(--card);
+          overflow: hidden;
+        }
+        .dashboard-toolbar {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 20px;
+          padding: 20px 24px;
+          border-bottom: 1px solid var(--line);
+        }
+        .dashboard-toolbar h2 { margin: 0 0 2px; font-size: 1.35rem; }
+        .dashboard-toolbar p { margin: 0; color: var(--ink-soft); font-size: 0.82rem; }
+        .dashboard-tabs { display: flex; gap: 4px; }
+        .dashboard-tabs button {
+          border: 0;
+          background: transparent;
+          color: var(--ink-soft);
+          border-radius: 999px;
+          padding: 8px 11px;
+          cursor: pointer;
+          font-weight: 700;
+          font-size: 0.82rem;
+        }
+        .dashboard-tabs button.active { background: #dfece8; color: var(--teal-dark); }
+        .dashboard-tabs button span {
+          display: inline-grid;
+          place-items: center;
+          min-width: 20px;
+          height: 20px;
+          margin-left: 3px;
+          border-radius: 10px;
+          background: rgba(33,48,58,0.08);
+          font-size: 0.72rem;
+        }
+        .dashboard-notices { padding: 8px 24px 24px; }
+        .dashboard-empty { text-align: center; padding: 64px 24px; }
+        .dashboard-empty h3 { margin: 8px 0 6px; }
+        .dashboard-empty p { color: var(--ink-soft); margin: 0 0 18px; }
+        .empty-icon {
+          width: 54px;
+          height: 54px;
+          display: grid;
+          place-items: center;
+          margin: 0 auto;
+          border-radius: 50%;
+          background: #ece6d8;
+          color: var(--ink-soft);
+          font-size: 1.6rem;
+        }
+        .dashboard-notice {
+          display: grid;
+          grid-template-columns: 92px minmax(0, 1fr) auto;
+          align-items: center;
+          gap: 18px;
+          padding: 16px 0;
+          border-bottom: 1px solid var(--line);
+        }
+        .dashboard-notice:last-child { border-bottom: 0; }
+        .dashboard-notice-image {
+          width: 92px;
+          height: 72px;
+          border-radius: var(--radius-s);
+          overflow: hidden;
+          background: #ece6d8;
+          display: grid;
+          place-items: center;
+          color: var(--ink-faint);
+          font-family: var(--font-head);
+          font-size: 1.8rem;
+        }
+        .dashboard-notice-image img { width: 100%; height: 100%; object-fit: cover; }
+        .dashboard-notice-main { min-width: 0; }
+        .dashboard-notice-title {
+          color: var(--ink);
+          font-family: var(--font-head);
+          font-weight: 700;
+          display: block;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .dashboard-notice-title:hover { color: var(--teal-dark); }
+        .dashboard-notice-meta {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+          color: var(--ink-soft);
+          font-size: 0.78rem;
+          margin-top: 5px;
+        }
+        .dashboard-notice-status {
+          display: inline-flex;
+          align-items: center;
+          width: fit-content;
+          margin-top: 8px;
+          padding: 3px 8px;
+          border-radius: 999px;
+          background: #dfece8;
+          color: var(--teal-dark);
+          font-size: 0.72rem;
+          font-weight: 800;
+        }
+        .dashboard-notice-status.resolved { background: #f2efe6; color: var(--ink-soft); }
+        .dashboard-notice-actions { display: flex; gap: 8px; }
+
+        @media (max-width: 900px) {
+          .dashboard-summary { grid-template-columns: repeat(3, 1fr); }
+          .summary-profile { grid-column: 1 / -1; border-top: 1px solid var(--line); }
+          .summary-card:nth-child(3) { border-right: 0; }
+        }
+        @media (max-width: 680px) {
+          .dashboard-page { padding: 32px 16px 64px; }
+          .dashboard-heading { align-items: flex-start; flex-direction: column; }
+          .dashboard-summary { grid-template-columns: 1fr; }
+          .summary-card { border-right: 0; border-bottom: 1px solid var(--line); min-height: 84px; }
+          .summary-card:nth-child(3) { border-bottom: 0; }
+          .summary-profile { grid-column: auto; }
+          .dashboard-toolbar { align-items: flex-start; flex-direction: column; }
+          .dashboard-tabs { width: 100%; }
+          .dashboard-tabs button { flex: 1; }
+          .dashboard-notice { grid-template-columns: 72px minmax(0, 1fr); }
+          .dashboard-notice-image { width: 72px; height: 64px; }
+          .dashboard-notice-actions { grid-column: 1 / -1; }
         }
       `}</style>
     </div>
   );
 }
 
-function DashCard({ item, messageCount }) {
-  return (
-    <div className="dash-card-wrap">
-      <ItemCard item={item} />
+function DashboardNotice({ item, messageCount }) {
+  const resolved = item.status === 'resolved';
 
-      <div className="dash-card-actions">
+  return (
+    <article className="dashboard-notice">
+      <Link
+        to={`/item/${item.id}`}
+        className="dashboard-notice-image"
+        aria-label={`View ${item.title}`}
+      >
+        {item.image ? (
+          <img src={item.image} alt="" />
+        ) : (
+          item.category?.charAt(0) || '?'
+        )}
+      </Link>
+      <div className="dashboard-notice-main">
+        <Link to={`/item/${item.id}`} className="dashboard-notice-title">
+          {item.title}
+        </Link>
+        <div className="dashboard-notice-meta">
+          <span>{item.category}</span>
+          <span>·</span>
+          <span>{item.location}</span>
+          <span>·</span>
+          <span>{formatDate(item.date || item.createdAt)}</span>
+          {messageCount > 0 && (
+            <>
+              <span>·</span>
+              <span>{messageCount} message{messageCount === 1 ? '' : 's'}</span>
+            </>
+          )}
+        </div>
+        <span className={`dashboard-notice-status ${resolved ? 'resolved' : ''}`}>
+          {resolved ? 'Resolved' : 'Active'}
+        </span>
+      </div>
+      <div className="dashboard-notice-actions">
         <Link
           to={`/post?edit=${encodeURIComponent(item.id)}`}
-          className="btn btn-outline dash-edit-btn"
+          className="btn btn-outline btn-sm"
         >
-          Edit Notice
+          Edit
         </Link>
-
         <Link
           to={`/item/${item.id}`}
-          className="btn btn-primary"
+          className="btn btn-primary btn-sm"
         >
-          View Details
+          View
         </Link>
       </div>
-
-      {messageCount > 0 && (
-        <Link
-          to={`/item/${item.id}`}
-          className="msg-badge"
-        >
-          {messageCount} message
-          {messageCount === 1 ? '' : 's'}
-        </Link>
-      )}
-    </div>
+    </article>
   );
 }
