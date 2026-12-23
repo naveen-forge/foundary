@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useItems } from '../context/ItemsContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import ProfileAvatar from '../components/ProfileAvatar';
 
 function formatDate(iso) {
   if (!iso) return 'Date unavailable';
@@ -245,7 +246,10 @@ export default function ItemDetail() {
 
             <div>
               <dt>Posted by</dt>
-              <dd>{item.ownerName}</dd>
+              <dd className="detail-poster">
+                <ProfileAvatar userId={item.ownerId} name={item.ownerName} className="detail-poster-avatar" />
+                {item.ownerName || 'Community member'}
+              </dd>
             </div>
           </dl>
 
@@ -427,6 +431,20 @@ export default function ItemDetail() {
         }
         .detail-facts dt { font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-faint); margin-bottom: 3px; }
         .detail-facts dd { margin: 0; font-weight: 600; }
+        .detail-poster { display: flex; align-items: center; gap: 8px; }
+        .detail-poster-avatar {
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          display: grid;
+          place-items: center;
+          overflow: hidden;
+          background: var(--teal-dark);
+          color: white;
+          font-family: var(--font-body);
+          font-size: 0.75rem;
+        }
+        .detail-poster-avatar img { width: 100%; height: 100%; object-fit: cover; }
         .detail-desc { color: var(--ink); }
         .owner-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 18px; }
         .confirm-row { display: flex; gap: 8px; align-items: center; font-size: 0.88rem; color: var(--ink-soft); flex-wrap: wrap; }

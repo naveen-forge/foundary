@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import ProfileAvatar from './ProfileAvatar';
 
 function formatDate(iso) {
   return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
@@ -32,6 +33,10 @@ export default function ItemCard({ item }) {
           <span>{item.location}</span>
         </div>
         <div className="item-date">{formatDate(item.date || item.createdAt)}</div>
+        <div className="item-poster">
+          <ProfileAvatar userId={item.ownerId} name={item.ownerName} className="item-poster-avatar" />
+          <span>Posted by {item.ownerName || 'Community member'}</span>
+        </div>
       </div>
 
       <style>{`
@@ -93,6 +98,28 @@ export default function ItemCard({ item }) {
           color: var(--ink-faint);
           margin-top: 8px;
         }
+        .item-poster {
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          margin-top: 12px;
+          color: var(--ink-soft);
+          font-size: 0.78rem;
+        }
+        .item-poster-avatar {
+          width: 24px;
+          height: 24px;
+          border-radius: 50%;
+          display: grid;
+          place-items: center;
+          overflow: hidden;
+          flex: 0 0 auto;
+          background: var(--teal-dark);
+          color: white;
+          font-size: 0.7rem;
+          font-weight: 700;
+        }
+        .item-poster-avatar img { width: 100%; height: 100%; object-fit: cover; }
       `}</style>
     </Link>
   );
