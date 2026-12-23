@@ -383,7 +383,7 @@ export default function Dashboard() {
           font-family: var(--font-head);
           font-size: 1.8rem;
         }
-        .dashboard-notice-image img { width: 100%; height: 100%; object-fit: cover; }
+        .dashboard-notice-image img { width: 100%; height: 100%; object-fit: contain; background: #ece6d8; }
         .dashboard-notice-main { min-width: 0; }
         .dashboard-notice-title {
           color: var(--ink);

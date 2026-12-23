@@ -68,7 +68,8 @@ export default function ItemCard({ item }) {
         .item-media img {
           width: 100%;
           height: 100%;
-          object-fit: cover;
+          object-fit: contain;
+          background: #ece6d8;
         }
         .item-media-placeholder {
           font-family: var(--font-head);

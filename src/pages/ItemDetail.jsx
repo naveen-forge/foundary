@@ -417,7 +417,7 @@ export default function ItemDetail() {
           align-items: center;
           justify-content: center;
         }
-        .detail-media img { width: 100%; height: 100%; object-fit: cover; }
+        .detail-media img { width: 100%; height: 100%; object-fit: contain; background: #ece6d8; }
         .detail-media-placeholder { font-family: var(--font-head); font-size: 4rem; color: var(--ink-faint); }
         .detail-info h1 { margin-top: 10px; }
         .detail-facts {
